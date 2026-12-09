@@ -18,3 +18,6 @@ __pycache__/
 *.log
 # Lokale Engineering-Anweisungen
 AGENTS.override.md
+
+*.class
+out/
