@@ -22,11 +22,31 @@ Fundmeldung {
     }
 
     public void absenden() {
-        this.status = "erfasst";
+        statusWechseln("neu", "erfasst");
     }
 
-    public void statusSetzen(String neuerStatus) {
-        this.status = neuerStatus;
+    void alsGematchtMarkieren() {
+        statusWechseln("erfasst", "gematcht");
+    }
+
+    void freigeben() {
+        statusWechseln("gematcht", "freigegeben");
+    }
+
+    void alsAbgelegtMarkieren() {
+        statusWechseln("freigegeben", "abgelegt");
+    }
+
+    void alsAbgeholtMarkieren() {
+        statusWechseln("abgelegt", "abgeholt");
+    }
+
+    private void statusWechseln(String erwarteterStatus, String neuerStatus) {
+        if (!status.equals(erwarteterStatus)) {
+            throw new IllegalStateException(
+                    "Statuswechsel von " + status + " nach " + neuerStatus + " ist nicht erlaubt.");
+        }
+        status = neuerStatus;
     }
 
     public String getStatus() {
