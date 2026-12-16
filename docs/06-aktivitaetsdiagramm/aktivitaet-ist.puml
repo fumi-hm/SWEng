@@ -1,0 +1,246 @@
+@startuml
+title Matching: Treffer ober- und unterhalb des Schwellenwerts
+
+start
+partition "Testcode: Szenariodaten" {
+  :Fundmeldung und Verlustmeldung erzeugen;
+  :Fundmeldung.absenden();
+}
+partition "Fachlogik" {
+  :Treffer mit Demowert 92 erzeugen\nund der Fundmeldung zuordnen;
+  :Treffer.pruefen(90);\n92 >= 90, Ergebnis true;
+}
+partition "Testcode" {
+  :Main ruft alsGematchtMarkieren() auf;
+}
+partition "Fachlogik" {
+  :Statuswechsel erfasst -> gematcht;
+}
+partition "Testcode: zweiter Szenariofall" {
+  :Weitere Fundmeldung erzeugen und absenden;
+}
+partition "Fachlogik" {
+  :Treffer mit Demowert 85 erzeugen\nund der Fundmeldung zuordnen;
+  :Treffer.pruefen(90);\n85 >= 90, Ergebnis false;
+}
+partition "Testcode" {
+  :Main ruft alsGematchtMarkieren() nicht auf;
+  :Status bleibt erfasst;
+}
+note right
+  Die Prozentwerte werden im Test vorgegeben.
+  Eine automatische Ermittlung des Matches ist nicht implementiert.
+  Assertions und Testausgaben aus Main.java sind nicht dargestellt.
+end note
+stop
+@enduml
+
+@startuml
+title Abholung mit gueltigem Code
+
+start
+partition "Testcode: Szenariodaten" {
+  :Freigegebene Fundmeldung vorbereiten;
+  note right
+    Testhilfe: neu -> erfasst -> gematcht -> freigegeben
+  end note
+  :Abgabebox, simuliertes Schloss,\nsimulierte Benachrichtigung und Test-Clock erzeugen;
+}
+partition "AbgabeboxVerwaltung" {
+  :ablageBestaetigen(fundmeldung);
+  :Aktuelle Zeit lesen;
+  :Zufallscode mit sechs Ziffern erzeugen;
+  while (Code gleich bisherigem Code?) is (ja)
+    :Weiteren Zufallscode erzeugen;
+  endwhile (nein)
+  :Abholcode mit Gueltigkeit von 24 Stunden erstellen;
+}
+partition "Abgabebox" {
+  :fundAblegen(fundmeldung, code, zeitpunkt);
+  if (Box bereits belegt?) then (ja)
+    :IllegalStateException werfen;
+    stop
+  else (nein)
+    if (Fundstatus freigegeben?) then (ja)
+      :Fundstatus auf abgelegt setzen;
+      :Fund, Code und Ablagezeit speichern;
+      :Oeffnungszeit zuruecksetzen;
+    else (nein)
+      :IllegalStateException werfen;
+      stop
+    endif
+  endif
+}
+partition "Benachrichtigung (Simulation)" {
+  :Abholcode-Nachricht lokal speichern;
+}
+partition "AbgabeboxVerwaltung" {
+  :Abholcode zurueckgeben;
+}
+partition "Testcode: zusaetzlicher Fehlerfall" {
+  :Zweiten Fund mit ablageBestaetigen versuchen;
+}
+partition "AbgabeboxVerwaltung" {
+  :Zeit lesen und weiteren Code erzeugen;
+}
+partition "Abgabebox" {
+  :fundAblegen(zweiter Fund, Code, Zeit);
+  if (Box bereits belegt?) then (ja)
+    :IllegalStateException werfen;
+  else (nein)
+    :AssertionError werfen;\nTest erwartet eine IllegalStateException;
+    stop
+  endif
+}
+partition "Testcode" {
+  :erwarteIllegalState faengt die Ausnahme;
+  note right
+    Der zweite Fund bleibt freigegeben.
+  end note
+}
+partition "AbgabeboxVerwaltung" {
+  :mitAbholcodeOeffnen(gueltiger Code);
+  :Aktuelle Zeit lesen;
+  :Code auf Fund, Codegleichheit\nund Ablaufzeit pruefen;
+  if (Code gueltig?) then (nein)
+    :false zurueckgeben;\nAssertionError im Test;
+    stop
+  else (ja)
+    :BoxSchloss.entriegeln() aufrufen;
+    note right
+      SimuliertesBoxSchloss zaehlt den Aufruf
+      und liefert immer true.
+    end note
+    if (Entriegeln erfolgreich?) then (nein)
+      :false zurueckgeben;
+      stop
+    else (ja)
+      :Fund nach Oeffnung entnehmen;
+    endif
+  endif
+}
+partition "Abgabebox" {
+  :Fundstatus auf abgeholt setzen;
+  :Oeffnungszeit speichern;
+  :Fund und Code aus der Box entfernen;
+}
+partition "Benachrichtigung (Simulation)" {
+  :Finder-Nachricht lokal speichern;
+}
+partition "AbgabeboxVerwaltung" {
+  :true zurueckgeben;
+}
+note right
+  Die Benachrichtigungen werden nur in einer Liste gespeichert;
+  ein Versand nach aussen ist nicht implementiert.
+  Der nicht erfolgreiche Schloss-Aufruf ist ueber die Schnittstelle
+  moeglich, wird von der Simulation aber nicht ausgefuehrt.
+end note
+stop
+@enduml
+
+@startuml
+title Abgelaufener Code und Ersatzcode
+
+start
+partition "Testcode: Szenariodaten" {
+  :Freigegebene Fundmeldung vorbereiten;
+  note right
+    Testhilfe: neu -> erfasst -> gematcht -> freigegeben
+  end note
+  :Abgabebox, simuliertes Schloss,\nsimulierte Benachrichtigung und Test-Clock erzeugen;
+}
+partition "AbgabeboxVerwaltung" {
+  :ablageBestaetigen(fundmeldung);
+  :Code erzeugen und 24 Stunden gueltig setzen;
+}
+partition "Abgabebox" {
+  :Fund und Code ablegen;\nFundstatus wird abgelegt;
+}
+partition "Benachrichtigung (Simulation)" {
+  :Abholcode-Nachricht lokal speichern;
+}
+partition "Testcode: abgelaufener Code" {
+  :Clock auf Ablagezeit plus 24 Stunden setzen;
+  :mitAbholcodeOeffnen(alter Code) aufrufen;
+}
+partition "AbgabeboxVerwaltung" {
+  :Aktuelle Zeit lesen;
+  :Code pruefen;
+  if (Fund und Code vorhanden,\nCode gleich und Zeit vor Ablauf?) then (nein)
+    :false zurueckgeben;\nBox bleibt belegt, Schloss bleibt unberuehrt;
+  else (ja)
+    :SimuliertesBoxSchloss entriegeln;
+    :Fund entnehmen und Status auf abgeholt setzen;
+    :Finder-Nachricht lokal speichern;
+    :AssertionError im Test;\nAbgelaufener Code sollte nicht oeffnen;
+    stop
+  endif
+}
+partition "Testcode: Ersatzcode anfordern" {
+  :ersatzcodeAnfordern() aufrufen;
+}
+partition "AbgabeboxVerwaltung" {
+  :Aktuelle Zeit lesen;
+  :Pruefen, ob ein Code vorhanden\nund abgelaufen ist;
+  if (Code abgelaufen?) then (nein)
+    :IllegalStateException werfen;
+    stop
+  else (ja)
+    :Zufallscode mit sechs Ziffern erzeugen;
+    while (Neuer Code gleich bisherigem Code?) is (ja)
+      :Weiteren Zufallscode erzeugen;
+    endwhile (nein)
+    :Code mit neuer Gueltigkeit von 24 Stunden setzen;
+  endif
+}
+partition "Abgabebox" {
+  :Aktuellen Abholcode ersetzen;
+}
+partition "Benachrichtigung (Simulation)" {
+  :Ersatzcode-Nachricht lokal speichern;
+}
+partition "Testcode: Codeversuche" {
+  :Alten Code erneut zum Oeffnen verwenden;
+}
+partition "AbgabeboxVerwaltung" {
+  :Code pruefen;
+  if (Code gueltig?) then (nein)
+    :false zurueckgeben;\nKein Entriegeln;
+  else (ja)
+    :Simuliertes Schloss entriegeln;
+    :Fund entnehmen und Status auf abgeholt setzen;
+    :Finder-Nachricht lokal speichern;
+    :AssertionError im Test;\nAlter Code sollte ungueltig sein;
+    stop
+  endif
+}
+partition "Testcode: Codeversuche" {
+  :Ersatzcode zum Oeffnen verwenden;
+}
+partition "AbgabeboxVerwaltung" {
+  :Code, Boxinhalt und Ablaufzeit pruefen;
+  if (Ersatzcode gueltig?) then (ja)
+    :SimuliertesBoxSchloss.entriegeln();\nRueckgabe true;
+  else (nein)
+    :false zurueckgeben;\nAssertionError im Test;
+    stop
+  endif
+  :Fund nach Oeffnung entnehmen;
+}
+partition "Abgabebox" {
+  :Fundstatus auf abgeholt setzen;
+  :Oeffnungszeit speichern;
+  :Fund und Code aus der Box entfernen;
+}
+partition "Benachrichtigung (Simulation)" {
+  :Finder-Nachricht lokal speichern;
+}
+note right
+  Die Clock im Test steht exakt auf dem Ablaufzeitpunkt;
+  gueltig ist ein Code nur vor gueltigBis.
+  Assertions und Testausgaben aus Main.java sind nicht dargestellt.
+  Benachrichtigungen und Schloss sind Simulationen.
+end note
+stop
+@enduml
